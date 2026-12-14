@@ -34,6 +34,7 @@ PROXIES_EXTRA=ash6-ash20=http://bot:${{vpn.VPN_PROXY_PASSWORD}}@vpn.railway.inte
 VPN_PROXY_BASE=http://bot:${{vpn.VPN_PROXY_PASSWORD}}@vpn.railway.internal
 MAX_ACCOUNTS_PER_IP=3   # optional, 3 is the default
 REQUIRE_PROXY=true
+DIRECT_FALLBACK_ON_VPN_FAILURE=false  # set true only if direct Railway egress is acceptable
 DB_PATH=/data/followbot.db
 RAILWAY_RUN_UID=0
 ```
@@ -49,7 +50,8 @@ Notes:
 - **Adding locations**: no Surfshark login needed. The one WireGuard key works on every Surfshark server; each server cluster's hostname and public key are in Surfshark's public list (`https://api.surfshark.com/v4/server/clusters/generic`), and `dig +short <hostname>` gives its server IPs. Test a server from the vpn console before adding it. Each tunnel costs ~17 MB of memory.
 - **Spreading**: on start the bot evens accounts out so at most `MAX_ACCOUNTS_PER_IP` (3) share an IP, **only moving an account within its country** (a jump abroad invites "is this you?" checks). New accounts get the least-used location, which can be abroad. It reports how many it moved, and warns if a location is over the limit.
 - Surfshark retires server IPs now and then; a retired one gives no reply at all (ReadTimeout). `dig +short us-ash.prod.surfshark.com` lists current ones: put a replacement IP on that location's line in `railway/vpn-locations.txt` and keep the location name, so its accounts keep a stable location. ash3 moved from 37.19.206.34 to 151.240.254.12 in Nov 2026.
-- Neither service needs a public domain. Run only one copy of the bot per Telegram token.
+- The VPN service needs no public domain. The bot needs a public HTTPS domain only for the
+  authenticated Earn Window importer. Run only one copy of the bot per Telegram token.
 
 ## Earn Window session import
 
@@ -59,6 +61,11 @@ and set `ZAROD_IMPORT_URL` there to `https://<bot-domain>/internal/earn-window/i
 The importer accepts only HMAC-signed requests with a two-minute timestamp window. It verifies
 each X or Instagram session through the configured VPN before saving encrypted cookies, and
 remembers transfer IDs to make retries safe. Never use a Telegram bot token for this key.
+When `DIRECT_FALLBACK_ON_VPN_FAILURE=true`, a VPN network error retries verification once
+through Railway's default internet connection. Follow jobs and file imports use the same
+fallback; normal requests start through the account's pinned VPN location. The next follow
+tries the pinned VPN again. Platform rejections and rate limits never trigger direct fallback.
+Direct egress changes the IP seen by X and Instagram and can prompt a login challenge.
 
 The `bot` service needs a Railway HTTPS domain and `PORT` bound to its HTTP listener for this
 feature. Exposing it is a separate deployment action; keep the key unset until the receiving

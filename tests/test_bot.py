@@ -439,6 +439,44 @@ async def test_a_location_that_doesnt_answer_falls_back_to_another(env, monkeypa
     assert [a.username for a in await db.list_accounts("instagram")] == ["carol"]
 
 
+async def test_all_vpn_locations_down_imports_through_default_network(env, monkeypatch):
+    from followbot import bot as botmod
+    from followbot.bot import ConnectFlow
+    from followbot.platforms import NetworkError
+
+    db, worker, *_ = env
+    proxies = []
+
+    class Adapter(_Adapter):
+        def __init__(self, cookies, proxy):
+            super().__init__(cookies)
+            self.proxy = proxy
+
+        async def verify(self):
+            if self.proxy:
+                raise NetworkError("VPN unavailable")
+            return await super().verify()
+
+    def factory(platform, cookies, ua, proxy):
+        proxies.append(proxy)
+        return Adapter(cookies, proxy)
+
+    monkeypatch.setattr(botmod, "make_adapter", factory)
+    app, state = make_app(db, worker), fsm()
+    app.settings = dataclasses.replace(worker.settings,
+        proxies={"us": "http://vpn:8888", "us2": "http://vpn2:8888"},
+        direct_fallback_on_vpn_failure=True)
+    app.vault = worker.vault
+    await state.set_state(ConnectFlow.cookies)
+    await state.update_data(platform="instagram", location="us")
+
+    msg, status = _paste("carol")
+    await app.on_cookies(msg, state)
+    assert proxies == ["http://vpn:8888", "http://vpn2:8888", None]
+    assert "@carol</b> via default network" in status.edit_text.await_args.args[0]
+    assert (await db.list_accounts("instagram"))[0].proxy_name == "us2"
+
+
 async def test_done_ends_the_add_account_step_and_keeps_the_result(env):
     from followbot.bot import ConnectFlow
 

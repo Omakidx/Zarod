@@ -150,7 +150,7 @@ def test_per_platform_user_agent():
 
 
 def test_proxies_range_and_extra():
-    from followbot.config import _parse_proxies, load_settings
+    from followbot.config import ConfigError, _parse_proxies, load_settings
 
     got = _parse_proxies("main=http://bot:pw@vpn:8881,ash6-ash8=http://bot:pw@vpn:8886")
     assert got == {"main": "http://bot:pw@vpn:8881", "ash6": "http://bot:pw@vpn:8886",
@@ -160,6 +160,10 @@ def test_proxies_range_and_extra():
     settings = load_settings(env)
     assert list(settings.proxies)[:2] == ["main", "ash6"] and len(settings.proxies) == 16
     assert settings.proxies["ash20"] == "http://vpn:8900"
+    assert settings.direct_fallback_on_vpn_failure is False
+    assert load_settings({**env, "DIRECT_FALLBACK_ON_VPN_FAILURE": "true"}).direct_fallback_on_vpn_failure
+    with pytest.raises(ConfigError, match="DIRECT_FALLBACK_ON_VPN_FAILURE"):
+        load_settings({**env, "DIRECT_FALLBACK_ON_VPN_FAILURE": "sometimes"})
 
 
 def test_locations_file_builds_every_proxy(tmp_path):

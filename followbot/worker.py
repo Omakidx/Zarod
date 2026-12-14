@@ -12,6 +12,7 @@ from typing import Callable, Protocol
 from .config import Settings
 from .crypto import CookieVault
 from .db import Account, Database
+from .network_fallback import network_adapter
 from .platforms import (
     ActionBlocked,
     Adapter,
@@ -236,9 +237,9 @@ class Worker:
             return cached[1]
         await self.forget(account.id)
         cookies = self.vault.decrypt(vault_context(account.platform, account.username), account.cookies_enc)
-        adapter = self.adapter_factory(
-            account.platform, cookies, account.user_agent, proxy_url(self.settings, account.proxy_name)
-        )
+        adapter = network_adapter(self.adapter_factory, account.platform, cookies, account.user_agent,
+                                  proxy_url(self.settings, account.proxy_name),
+                                  self.settings.direct_fallback_on_vpn_failure)
         self._adapters[account.id] = (account.cookies_enc, adapter)
         return adapter
 

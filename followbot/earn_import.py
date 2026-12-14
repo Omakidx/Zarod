@@ -17,6 +17,7 @@ import time
 from aiohttp import web
 
 from .cookies import CookieError, parse_cookie_export
+from .network_fallback import network_adapter
 from .platforms import ActionBlocked, RateLimited, SessionExpired, TransientError, make_adapter
 from .worker import ProxyMissing, pick_location, proxy_url, vault_context
 
@@ -79,9 +80,11 @@ async def start_import_server(settings, db, vault, worker):
                 return web.json_response({"status": old[0][1], "username": old[0][2]})
             try:
                 location = pick_location(settings, await db.list_accounts())
-                adapter = make_adapter(platform, cookies, settings.user_agent_for(platform), proxy_url(settings, location))
+                adapter = network_adapter(make_adapter, platform, cookies, settings.user_agent_for(platform),
+                                          proxy_url(settings, location), settings.direct_fallback_on_vpn_failure)
                 try:
-                    username = await asyncio.wait_for(adapter.verify(), 30)
+                    # The VPN and the one direct retry can each use the platform's 20 s timeout.
+                    username = await asyncio.wait_for(adapter.verify(), 40)
                     cookies = adapter.export_cookies() or cookies
                 finally:
                     await adapter.aclose()

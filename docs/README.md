@@ -24,7 +24,7 @@ It runs **on this machine** in Docker. X and Instagram traffic goes out through 
   - **Rate limited:** the account pauses for hours and then resumes on its own.
   - **Session expired:** the queue is held until you reconnect.
   - **Challenge, locked or suspended account:** it's removed from your accounts automatically and its queued follows are dropped, so jobs finish without it. Fix it in the app, then add it again with fresh cookies.
-  - **VPN down:** follows are retried, and nothing is ever sent outside the VPN.
+  - **VPN down:** follows wait and retry by default. An optional direct fallback can keep them running from the host's default IP after a VPN network failure.
 - **VPN.** Each account gets its own Ashburn Surfshark server, and so its own exit IP, and keeps it. Five servers run by default (`main`, `ash2` … `ash5`); a sixth account would share the least-used one. Only X and Instagram traffic goes through the VPN.
 
 ## Where things are

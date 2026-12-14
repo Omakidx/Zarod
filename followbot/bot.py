@@ -397,6 +397,7 @@ class BotApp:
         # If the location doesn't answer, try the others before giving up: a dead VPN server must not
         # make every new account fail.
         tried: list[str] = []
+        direct_used = False
         while True:
             try:
                 adapter = make_adapter(platform, cookies, self.settings.user_agent_for(platform),
@@ -412,8 +413,34 @@ class BotApp:
             except NetworkError as exc:
                 log.warning("session check: location %s didn't answer", location)
                 tried.append(location or "direct")
-                fallback = pick_location(self.settings, await self.db.list_accounts(), exclude=tried) if location else None
+                fallback = (pick_location(self.settings, await self.db.list_accounts(), exclude=tried)
+                            if location and (not self.settings.direct_fallback_on_vpn_failure or len(tried) < 2)
+                            else None)
                 if fallback is None:
+                    if self.settings.direct_fallback_on_vpn_failure and location:
+                        await status.edit_text("🌐 The VPN isn't answering. Checking through the default network…")
+                        try:
+                            direct = make_adapter(platform, cookies, self.settings.user_agent_for(platform), None)
+                            try:
+                                username = await direct.verify()
+                                cookies = direct.export_cookies() or cookies
+                            finally:
+                                await direct.aclose()
+                        except PlatformError as direct_error:
+                            await status.edit_text(
+                                f"❌ {html.escape(direct_error.detail)} through the default network. "
+                                f"Nothing was saved. {self._paste_more(platform)}",
+                                reply_markup=_kb([[_done()]]))
+                            return
+                        except Exception as direct_error:
+                            log.warning("direct session check failed: %s", type(direct_error).__name__)
+                            await status.edit_text(
+                                f"❌ Couldn't check that session through the default network. "
+                                f"Nothing was saved. {self._paste_more(platform)}",
+                                reply_markup=_kb([[_done()]]))
+                            return
+                        direct_used = True
+                        break
                     await status.edit_text(
                         f"❌ {html.escape(exc.detail)} through 🌍 {html.escape(', '.join(tried))}. "
                         f"The VPN isn't answering, so nothing was saved. {self._paste_more(platform)}",
@@ -442,7 +469,8 @@ class BotApp:
         self.worker.wake()
         saved = await self.db.get_account(account_id)
         location = saved.proxy_name if saved else location
-        where = f" via 🌍 {html.escape(location)}" if location else ""
+        where = (f" via default network (VPN 🌍 {html.escape(location)} unavailable)" if direct_used else
+                 f" via 🌍 {html.escape(location)}" if location else "")
         sharing = sum(a.proxy_name == location for a in await self.db.list_accounts()) if location else 0
         if sharing > self.settings.max_per_ip:
             where += (f".\n⚠️ Every VPN location already has {self.settings.max_per_ip} accounts, so this one "

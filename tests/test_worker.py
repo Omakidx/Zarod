@@ -168,6 +168,28 @@ async def test_a_dead_vpn_location_holds_the_account_without_failing_follows(env
     assert (await db.get_account(acc)).pause_reason is None
 
 
+async def test_vpn_failure_uses_default_network_and_next_follow_retries_vpn(env):
+    db, worker, clock, notes, _, acc = env
+    worker.settings = replace(worker.settings, direct_fallback_on_vpn_failure=True)
+    proxies = []
+
+    def factory(platform, cookies, ua, proxy):
+        proxies.append(proxy)
+        failed = proxy is not None and len([p for p in proxies if p is not None]) == 1
+        return FakeAdapter({"a": NetworkError("proxy down")} if failed else {})
+
+    worker.adapter_factory = factory
+    job = await db.create_job(acc, 99, ["a", "b"])
+    await worker.tick()
+    assert await db.job_counts(job) == {"pending": 1, "followed": 1}
+    assert proxies == ["http://vpn:8888", None]
+    clock.t += 31
+    await worker.tick()
+    assert await db.job_counts(job) == {"followed": 2}
+    assert proxies == ["http://vpn:8888", None, "http://vpn:8888"]
+    assert notes.alerts == []
+
+
 async def test_the_platforms_own_window_is_waited_out_before_it_refuses(env):
     db, worker, clock, notes, holder, acc = env
     reset = clock.t + 600

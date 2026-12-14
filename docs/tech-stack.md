@@ -37,7 +37,7 @@ There are no paid APIs, no browser automation (Playwright/Chrome), and no Redis 
 
 - Telegram traffic uses this machine's normal connection.
 - The gluetun proxy has no published port, so only the bot can reach it.
-- If the VPN is down, requests fail and get retried later. They are never sent directly.
+- If the VPN is down, requests fail and get retried later by default. `DIRECT_FALLBACK_ON_VPN_FAILURE=true` allows one direct retry after a VPN network error.
 
 ## Module map
 
@@ -119,7 +119,7 @@ Only follow requests actually sent count toward the budget; lookups don't. Every
 | Cookies in the chat | Your message is deleted first, before anything else runs. Anything cookie-looking sent outside `/connect` is deleted with a warning |
 | Cookie files | Optional exports in `secrets/` (`chmod 700/600`, git-ignored), mounted read-only into the bot. Once imported, they're stored encrypted like everything else |
 | Cookies at rest | AES-256-GCM. The key is `ENCRYPTION_KEY` in `.env.local` (`chmod 600`). Each ciphertext is bound to `platform:username` |
-| Cookies in transit | Sent only to fixed `x.com` / `instagram.com` addresses, with redirects disabled, and always through the VPN proxy (`REQUIRE_PROXY=true`) |
+| Cookies in transit | Sent only to fixed `x.com` / `instagram.com` addresses, with redirects disabled. The VPN proxy is used first; optional direct fallback changes the exit IP only after a VPN network error. |
 | Logs | Request logging is off. Network exceptions are stripped so they can't carry the Cookie header |
 | Container | Runs as your own non-root user (set by `./dc`) with a read-only filesystem, all Linux capabilities dropped, and `no-new-privileges`. No published ports |
 | Known limit | The key and the database sit on the same machine, so the encryption mainly protects copies of the database such as backups. Keep backups of `data/` and `.env.local` separate |

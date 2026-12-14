@@ -57,6 +57,7 @@ class Settings:
     require_proxy: bool
     user_agent: str
     limits: Limits
+    direct_fallback_on_vpn_failure: bool = False
     # platform -> path of a cookie export imported at startup
     cookie_files: dict[str, str] = field(default_factory=dict)
     # VPN location used for imported accounts
@@ -186,6 +187,10 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
     require_proxy = env.get("REQUIRE_PROXY", "true").strip().lower() not in ("0", "false", "no")
     if require_proxy and not proxies:
         raise ConfigError("REQUIRE_PROXY is on but PROXIES is empty")
+    direct_fallback_raw = env.get("DIRECT_FALLBACK_ON_VPN_FAILURE", "false").strip().lower()
+    if direct_fallback_raw not in ("true", "false", "1", "0", "yes", "no"):
+        raise ConfigError("DIRECT_FALLBACK_ON_VPN_FAILURE must be true or false")
+    direct_fallback_on_vpn_failure = direct_fallback_raw in ("true", "1", "yes")
 
     secrets_dir = env.get("SECRETS_DIR", "/secrets")
     cookie_files = {}
@@ -211,6 +216,7 @@ def load_settings(env: dict[str, str] | None = None) -> Settings:
         db_path=env.get("DB_PATH", "/data/followbot.db"),
         proxies=proxies,
         require_proxy=require_proxy,
+        direct_fallback_on_vpn_failure=direct_fallback_on_vpn_failure,
         user_agent=env.get("BROWSER_USER_AGENT") or DEFAULT_USER_AGENT,
         limits=limits,
         cookie_files=cookie_files,

@@ -1,10 +1,11 @@
 import json
+from dataclasses import replace
 
 import pytest
 
 from followbot.config import ConfigError, load_settings
 from followbot.importer import import_cookie_files
-from followbot.platforms import SessionExpired
+from followbot.platforms import NetworkError, SessionExpired
 from followbot.worker import vault_context
 
 from test_worker import env  # noqa: F401  (shared fixture: db, worker, clock, notes, holder, account_id)
@@ -90,6 +91,35 @@ async def test_bad_file_reported_without_contents(env, tmp_path):
     assert "Missing required cookies: ct0" in reports[0]
     assert "SECRETVAL" not in reports[0]
     assert proxies == []
+
+
+async def test_file_import_uses_default_network_when_vpn_fails(env, tmp_path):
+    db, worker, *_ = env
+    path = tmp_path / "x.cookies.json"
+    path.write_text(json.dumps(X_EXPORT))
+    settings = replace(worker.settings, direct_fallback_on_vpn_failure=True,
+                       cookie_files={"x": str(path)})
+    reports, proxies = [], []
+
+    class Adapter(VerifyingAdapter):
+        async def verify(self):
+            if self.proxy:
+                raise NetworkError("VPN unavailable")
+            return await super().verify()
+
+    def factory(platform, cookies, ua, proxy):
+        proxies.append(proxy)
+        adapter = Adapter()
+        adapter.proxy = proxy
+        return adapter
+
+    async def report(message):
+        reports.append(message)
+
+    await import_cookie_files(settings, db, worker.vault, worker, report, adapter_factory=factory)
+    assert proxies == ["http://vpn:8888", None]
+    assert "via default network" in reports[0]
+    assert any(a.username == "tester" for a in await db.list_accounts("x"))
 
 
 def test_config_cookie_files():
