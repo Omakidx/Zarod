@@ -50,3 +50,16 @@ Notes:
 - **Spreading**: on start the bot evens accounts out so at most `MAX_ACCOUNTS_PER_IP` (3) share an IP, **only moving an account within its country** (a jump abroad invites "is this you?" checks). New accounts get the least-used location, which can be abroad. It reports how many it moved, and warns if a location is over the limit.
 - Surfshark retires server IPs now and then; a retired one gives no reply at all (ReadTimeout). `dig +short us-ash.prod.surfshark.com` lists current ones: put a replacement IP on that location's line in `railway/vpn-locations.txt` and keep the location name, so its accounts keep a stable location. ash3 moved from 37.19.206.34 to 151.240.254.12 in Nov 2026.
 - Neither service needs a public domain. Run only one copy of the bot per Telegram token.
+
+## Earn Window session import
+
+The optional importer listens only when `EARN_WINDOW_IMPORT_KEY` and `PORT` are both set.
+Configure the same random, at least 43-character ASCII key as `ZAROD_IMPORT_KEY` in Earn Window,
+and set `ZAROD_IMPORT_URL` there to `https://<bot-domain>/internal/earn-window/import`.
+The importer accepts only HMAC-signed requests with a two-minute timestamp window. It verifies
+each X or Instagram session through the configured VPN before saving encrypted cookies, and
+remembers transfer IDs to make retries safe. Never use a Telegram bot token for this key.
+
+The `bot` service needs a Railway HTTPS domain and `PORT` bound to its HTTP listener for this
+feature. Exposing it is a separate deployment action; keep the key unset until the receiving
+code is deployed and the domain is ready. Existing Telegram polling continues on the same process.

@@ -31,6 +31,7 @@ async def run_bot() -> None:
     from .crypto import CookieVault
     from .db import Database
     from .importer import import_cookie_files
+    from .earn_import import start_import_server
     from .ui import IconFallback
     from .config import PLATFORM_NAMES
     from .outbox import Outbox
@@ -71,11 +72,14 @@ async def run_bot() -> None:
         await report(f"🌍 Spread accounts over {len(settings.proxies)} VPN locations (moves stay in-country): "
                      f"moved {len(moves)} ({names}). Now at most {per_ip} accounts share an IP.{over}")
     await import_cookie_files(settings, db, vault, worker, report)
+    import_server = await start_import_server(settings, db, vault, worker)
     outbox_task = asyncio.create_task(outbox.run(), name="outbox")
     worker_task = asyncio.create_task(worker.run(), name="follow-worker")
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        if import_server:
+            await import_server.cleanup()
         worker_task.cancel()
         outbox_task.cancel()
         await worker.close()
