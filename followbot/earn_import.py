@@ -27,9 +27,10 @@ MAX_BODY = 128 * 1024
 async def start_import_server(settings, db, vault, worker):
     key = os.environ.get("EARN_WINDOW_IMPORT_KEY", "")
     port = os.environ.get("PORT") or os.environ.get("EARN_WINDOW_IMPORT_PORT")
-    if not key:
+    if not port and not key:
         return None
-    if not port or len(key) < 43 or not key.isascii() or not port.isdecimal() or not 1 <= int(port) <= 65535:
+    if not port or not port.isdecimal() or not 1 <= int(port) <= 65535 or \
+            (key and (len(key) < 43 or not key.isascii())):
         raise ValueError("Invalid Earn Window import configuration")
     secret = key.encode("ascii")
     await db.conn.execute("""CREATE TABLE IF NOT EXISTS earn_window_imports (
@@ -39,6 +40,8 @@ async def start_import_server(settings, db, vault, worker):
     lock = asyncio.Lock()
 
     async def receive(request):
+        if not key:
+            return web.json_response({"status": "unavailable"}, status=503)
         if request.content_length is None or request.content_length > MAX_BODY:
             return web.json_response({"status": "invalid"}, status=413)
         body = await request.read()
